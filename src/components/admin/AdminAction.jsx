@@ -1,23 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
-import { FaCheckCircle, FaTimesCircle, FaUserShield, FaSpinner } from 'react-icons/fa'; // Ajout d'icônes
+import { FaCheckCircle, FaTimesCircle, FaUserShield, FaSpinner, FaRegLaughBeam } from 'react-icons/fa';
+
+// URL de base de votre API (à définir en variable d'environnement si possible)
+const API_URL = 'https://mon-api-rmv3.onrender.com'; 
 
 const AdminAction = () => {
   const [pendingUsers, setPendingUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
+  // Fonction pour afficher et masquer les messages
+  const showMessage = (msg, duration = 3000) => {
+    setMessage(msg);
+    setTimeout(() => setMessage(''), duration);
+  };
+
   // Charger les utilisateurs en attente
   const fetchPendingUsers = async () => {
     setLoading(true);
     try {
-      // Simulation d'un petit délai de chargement pour un meilleur UX
       await new Promise(resolve => setTimeout(resolve, 500)); 
-      const res = await axios.get('https://mon-api-rmv3.onrender.com/users/pending');
+      const res = await axios.get(`${API_URL}/users/pending`);
       setPendingUsers(res.data);
     } catch (err) {
-      setMessage("Erreur lors du chargement des utilisateurs.");
+      showMessage("❌ Erreur lors du chargement des utilisateurs. Vérifiez la connexion API.");
     }
     setLoading(false);
   };
@@ -29,24 +37,29 @@ const AdminAction = () => {
   // Valider un utilisateur
   const approveUser = async (id) => {
     try {
-      await axios.put(`https://mon-api-rmv3.onrender.com/users/${id}/approve`);
-      setMessage("✅ Utilisateur validé avec succès !");
-      setPendingUsers(pendingUsers.filter(u => u.id !== id));
-      setTimeout(() => setMessage(''), 3000);
+      // Appel PUT pour valider l'utilisateur
+      await axios.put(`${API_URL}/users/${id}/approve`);
+      
+      // Mettre à jour l'état local pour retirer l'utilisateur validé
+      setPendingUsers(prevUsers => prevUsers.filter(u => u.id !== id));
+      showMessage("✅ Utilisateur validé avec succès !");
+      
     } catch (err) {
-      setMessage("❌ Erreur lors de la validation.");
+      showMessage("❌ Erreur lors de la validation. Le compte a peut-être déjà été validé/supprimé.");
     }
   };
 
   // Refuser/supprimer un utilisateur
   const deleteUser = async (id) => {
     try {
-      await axios.delete(`https://mon-api-rmv3.onrender.com/users/${id}`);
-      setMessage("🗑️ Utilisateur supprimé.");
-      setPendingUsers(pendingUsers.filter(u => u.id !== id));
-      setTimeout(() => setMessage(''), 3000);
+      // Appel DELETE pour supprimer l'utilisateur
+      await axios.delete(`${API_URL}/users/${id}`);
+      
+      // Mettre à jour l'état local pour retirer l'utilisateur supprimé
+      setPendingUsers(prevUsers => prevUsers.filter(u => u.id !== id));
+      showMessage("🗑️ Utilisateur supprimé.");
     } catch (err) {
-      setMessage("❌ Erreur lors de la suppression.");
+      showMessage("❌ Erreur lors de la suppression.");
     }
   };
 
@@ -54,16 +67,14 @@ const AdminAction = () => {
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 p-4">
       <div className="max-w-4xl mx-auto mt-12 bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-2xl border-t-4 border-emerald-500 dark:border-blue-600">
         
-        {/* Titre et icône */}
         <h2 className="text-3xl font-extrabold mb-8 text-gray-800 dark:text-gray-100 flex items-center justify-center">
           <FaUserShield className="mr-3 text-emerald-500 dark:text-blue-500 text-3xl" />
           Gestion des Accès Utilisateurs
         </h2>
 
-        {/* Bouton de Navigation */}
         <div className="mb-8 flex justify-between items-center">
           <h3 className="text-xl font-semibold text-gray-700 dark:text-gray-300">
-            Utilisateurs en Attente de Validation :
+            Demandes en Attente :
           </h3>
           <Link
             to="/admindas"
@@ -76,7 +87,7 @@ const AdminAction = () => {
         {/* Message de Statut */}
         {message && (
           <div className={`mb-6 px-4 py-3 rounded-lg font-medium text-center shadow-md ${
-            message.includes('succès') || message.includes('supprimé') ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300'
+            message.includes('✅') || message.includes('🗑️') ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300'
           } animate-fade-in-up`}>
             {message}
           </div>
@@ -89,7 +100,7 @@ const AdminAction = () => {
           </div>
         ) : pendingUsers.length === 0 ? (
           <div className="text-center py-10 text-xl text-gray-500 dark:text-gray-400 border border-dashed border-gray-300 dark:border-gray-700 rounded-lg">
-            🎉 Aucune nouvelle demande d'utilisateur en attente.
+            <FaRegLaughBeam className="inline mr-2 text-2xl"/> Aucune nouvelle demande d'utilisateur en attente.
           </div>
         ) : (
           <div className="overflow-x-auto shadow-xl rounded-lg">
@@ -97,8 +108,8 @@ const AdminAction = () => {
               <thead className="text-xs text-gray-700 uppercase bg-emerald-100 dark:bg-gray-700 dark:text-gray-300 border-b border-emerald-300 dark:border-gray-600">
                 <tr>
                   <th scope="col" className="px-6 py-3 font-bold">ID</th>
-                  <th scope="col" className="px-6 py-3 font-bold">Email de l'utilisateur</th>
-                  <th scope="col" className="px-6 py-3 text-center font-bold">Actions de l'administrateur</th>
+                  <th scope="col" className="px-6 py-3 font-bold">Email</th>
+                  <th scope="col" className="px-6 py-3 text-center font-bold">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -127,7 +138,7 @@ const AdminAction = () => {
           </div>
         )}
         
-        {/* Style d'animation conservé */}
+        {/* Le style d'animation est conservé */}
         <style>{`
           .animate-fade-in-up {
             animation: fadeInUp 0.7s;

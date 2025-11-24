@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
-import { FaUserTie, FaUsers, FaTrash, FaHome, FaUserPlus, FaUserCheck, FaSpinner, FaLockOpen, FaClock, FaTimesCircle, FaStethoscope, FaHospital, FaUserMd } from 'react-icons/fa';
+import { FaUserTie, FaUsers, FaTrash, FaHome, FaUserPlus, FaUserCheck, FaSpinner, FaLockOpen, FaClock, FaTimesCircle, FaStethoscope, FaHospital, FaUserMd, FaCheckCircle } from 'react-icons/fa';
+
+const API_BASE_URL = 'https://mon-api-rmv3.onrender.com';
 
 const AdminDashboard = () => {
   const [admins, setAdmins] = useState([]);
@@ -10,61 +12,95 @@ const AdminDashboard = () => {
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [message, setMessage] = useState('');
 
-  // Charger admins et utilisateurs
+  const showMessage = (msg, duration = 3000) => {
+    setMessage(msg);
+    setTimeout(() => setMessage(''), duration);
+  };
+
+  // Fonction pour charger toutes les données
+  const fetchAllData = useCallback(async () => {
+    setLoadingAdmins(true);
+    setLoadingUsers(true);
+    try {
+        const [adminsRes, usersRes] = await Promise.all([
+            axios.get(`${API_BASE_URL}/admins`),
+            axios.get(`${API_BASE_URL}/users`)
+        ]);
+        setAdmins(adminsRes.data);
+        setUsers(usersRes.data);
+    } catch (err) {
+        showMessage("❌ Erreur de connexion : impossible de charger les données Administrateurs/Utilisateurs.");
+    } finally {
+        setLoadingAdmins(false);
+        setLoadingUsers(false);
+    }
+  }, []); 
+
+  // Chargement initial
   useEffect(() => {
-    Promise.all([
-      axios.get('https://mon-api-rmv3.onrender.com/admins'),
-      axios.get('https://mon-api-rmv3.onrender.com/users')
-    ])
-    .then(([adminsRes, usersRes]) => {
-      setAdmins(adminsRes.data);
-      setUsers(usersRes.data);
-    })
-    .catch(() => {
-      setMessage("Erreur de connexion : impossible de charger les données Administrateurs/Utilisateurs.");
-    })
-    .finally(() => {
-      setLoadingAdmins(false);
-      setLoadingUsers(false);
-    });
-  }, []);
+    fetchAllData();
+  }, [fetchAllData]); 
 
   // Supprimer un admin (sauf le premier)
   const handleDeleteAdmin = async (id, idx) => {
+    // Correction : Assurer que l'ID est un entier pour la comparaison
+    const adminId = parseInt(id); 
+    
     if (idx === 0) {
-        setMessage("⚠️ Le premier administrateur n'est pas supprimable pour garantir l'accès.");
-        setTimeout(() => setMessage(''), 4000);
+        showMessage("⚠️ Le premier administrateur n'est pas supprimable pour garantir l'accès.", 4000);
         return;
     } 
     if (!window.confirm("Êtes-vous sûr de vouloir supprimer cet Administrateur ?")) return;
     try {
-      await axios.delete(`https://mon-api-rmv3.onrender.com/admins/${id}`);
-      setAdmins(admins.filter(a => a.id !== id));
-      setMessage("🗑️ Administrateur supprimé avec succès !");
-      setTimeout(() => setMessage(''), 3000);
+      await axios.delete(`${API_BASE_URL}/admins/${adminId}`);
+      setAdmins(prevAdmins => prevAdmins.filter(a => a.id !== adminId)); 
+      showMessage("🗑️ Administrateur supprimé avec succès !");
     } catch {
-      setMessage("❌ Erreur lors de la suppression de l'administrateur.");
-      setTimeout(() => setMessage(''), 3000);
+      showMessage("❌ Erreur lors de la suppression de l'administrateur.");
     }
   };
 
+  // 📢 CORRECTION APPLIQUÉE : Valider un utilisateur
+  const approveUser = async (id) => {
+    // Correction : Assurer que l'ID est un entier pour la comparaison de l'état
+    const userId = parseInt(id); 
+
+    try {
+      // Appel à l'API
+      await axios.put(`${API_BASE_URL}/users/${userId}/approve`);
+      
+      // Mise à jour de l'état local : on utilise l'ID converti
+      setUsers(prevUsers => 
+        prevUsers.map(u => u.id === userId ? { ...u, isApproved: 1 } : u)
+      );
+      showMessage("✅ Utilisateur validé avec succès ! (Statut mis à jour)");
+    } catch (err) {
+      // Afficher une erreur plus spécifique si possible
+      const errorMsg = err.response?.data?.error || "Erreur lors de la validation.";
+      showMessage(`❌ ${errorMsg}`);
+    }
+  };
+
+
   // Supprimer un utilisateur
   const handleDeleteUser = async (id) => {
+    // Correction : Assurer que l'ID est un entier pour la comparaison
+    const userId = parseInt(id); 
+
     if (!window.confirm("Êtes-vous sûr de vouloir supprimer cet Utilisateur ?")) return;
     try {
-      await axios.delete(`https://mon-api-rmv3.onrender.com/users/${id}`);
-      setUsers(users.filter(u => u.id !== id));
-      setMessage("🗑️ Utilisateur supprimé avec succès !");
-      setTimeout(() => setMessage(''), 3000);
+      await axios.delete(`${API_BASE_URL}/users/${userId}`);
+      // Mise à jour rapide de l'UI
+      setUsers(prevUsers => prevUsers.filter(u => u.id !== userId));
+      showMessage("🗑️ Utilisateur archivé/supprimé avec succès !");
     } catch {
-      setMessage("❌ Erreur lors de la suppression de l'utilisateur.");
-      setTimeout(() => setMessage(''), 3000);
+      showMessage("❌ Erreur lors de la suppression de l'utilisateur.");
     }
   };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-teal-50 via-blue-50 to-cyan-50 dark:from-teal-900 dark:via-blue-900 dark:to-cyan-900 p-6 relative overflow-hidden">
-      {/* Éléments décoratifs médicaux */}
+      {/* ... (Éléments décoratifs inchangés) ... */}
       <div className="absolute inset-0 opacity-10 pointer-events-none">
         <div className="absolute top-10 left-10 text-6xl">⚕️</div>
         <div className="absolute top-1/4 right-20 text-4xl">🩺</div>
@@ -93,14 +129,14 @@ const AdminDashboard = () => {
         {/* Message de Statut */}
         {message && (
           <div className={`mb-6 px-6 py-4 rounded-xl font-medium text-center shadow-lg border-l-4 ${
-            message.includes('succès') ? 'bg-green-50 text-green-800 dark:bg-green-900/50 dark:text-green-300 border-green-500' 
-            : message.includes('supprimé') ? 'bg-yellow-50 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300 border-yellow-500'
+            message.includes('succès') || message.includes('🗑️') ? 'bg-green-50 text-green-800 dark:bg-green-900/50 dark:text-green-300 border-green-500' 
+            : message.includes('⚠️') ? 'bg-yellow-50 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300 border-yellow-500'
             : 'bg-red-50 text-red-800 dark:bg-red-900/50 dark:text-red-300 border-red-500'
           } animate-fade-in-up backdrop-blur-sm`}>
             <div className="flex items-center justify-center">
               {message.includes('succès') && <FaUserCheck className="mr-2" />}
-              {message.includes('supprimé') && <FaTrash className="mr-2" />}
-              {message.includes('Erreur') && <FaTimesCircle className="mr-2" />}
+              {message.includes('🗑️') && <FaTrash className="mr-2" />}
+              {message.includes('Erreur') || message.includes('⚠️') && <FaTimesCircle className="mr-2" />}
               {message}
             </div>
           </div>
@@ -108,14 +144,14 @@ const AdminDashboard = () => {
         
         <div className="mb-10 grid grid-cols-1 lg:grid-cols-2 gap-8">
             
-          {/* Tableau des administrateurs - Carte médicale */}
+          {/* Tableau des administrateurs - Carte médicale (inchangé) */}
           <div className="bg-gradient-to-br from-white to-teal-50 dark:from-gray-700 dark:to-teal-900/30 p-6 rounded-2xl shadow-lg border border-teal-100 dark:border-teal-800 hover:shadow-xl transition-all duration-300">
             <div className="flex items-center mb-6">
               <div className="bg-teal-100 dark:bg-teal-800 p-3 rounded-lg mr-4">
                 <FaUserMd className="text-2xl text-teal-600 dark:text-teal-400" />
               </div>
               <h3 className="text-2xl font-bold text-teal-700 dark:text-teal-300">
-                Administrateur  ({admins.length})
+                Administrateurs ({admins.length})
               </h3>
             </div>
             {loadingAdmins ? (
@@ -167,7 +203,7 @@ const AdminDashboard = () => {
             )}
           </div>
 
-          {/* Tableau des utilisateurs - Carte patients */}
+          {/* Tableau des utilisateurs - Carte patients (inchangé) */}
           <div className="bg-gradient-to-br from-white to-blue-50 dark:from-gray-700 dark:to-blue-900/30 p-6 rounded-2xl shadow-lg border border-blue-100 dark:border-blue-800 hover:shadow-xl transition-all duration-300">
             <div className="flex items-center mb-6">
               <div className="bg-blue-100 dark:bg-blue-800 p-3 rounded-lg mr-4">
@@ -206,7 +242,8 @@ const AdminDashboard = () => {
                           </div>
                         </td>
                         <td className="p-4 text-center">
-                          {user.isApproved ? (
+                          {/* Logique de statut */}
+                          {user.isApproved == 1 ? (
                             <span className="inline-flex items-center px-3 py-1 rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300 text-xs font-bold">
                               <FaUserCheck className="mr-1" /> Actif
                             </span>
@@ -216,13 +253,37 @@ const AdminDashboard = () => {
                             </span>
                           )}
                         </td>
-                        <td className="p-4 text-center">
-                          <button
-                            onClick={() => handleDeleteUser(user.id)}
-                            className="px-4 py-2 rounded-full bg-red-500 hover:bg-red-600 text-white font-bold text-xs uppercase shadow-md transition-all duration-200 transform hover:scale-105 flex items-center mx-auto"
-                          >
-                            <FaTimesCircle className="mr-1" /> Archiver
-                          </button>
+                        <td className="p-4 text-center flex justify-center gap-2 flex-wrap">
+                          
+                          {/* Affichage des boutons d'action conditionnel */}
+                          {user.isApproved == 1 ? (
+                            // Utilisateur ACTIF
+                            <button
+                              onClick={() => handleDeleteUser(user.id)}
+                              className="px-4 py-2 rounded-full bg-red-500 hover:bg-red-600 text-white font-bold text-xs uppercase shadow-md transition-all duration-200 transform hover:scale-105 flex items-center"
+                              title="Archiver/Supprimer l'utilisateur actif"
+                            >
+                              <FaTimesCircle className="mr-1" /> Archiver
+                            </button>
+                          ) : (
+                            // Utilisateur EN ATTENTE
+                            <>
+                              <button
+                                onClick={() => approveUser(user.id)}
+                                className="px-4 py-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs uppercase shadow-md transition-all duration-200 transform hover:scale-105 flex items-center"
+                                title="Valider l'inscription de l'utilisateur"
+                              >
+                                <FaCheckCircle className="mr-1" /> Valider
+                              </button>
+                              <button
+                                onClick={() => handleDeleteUser(user.id)}
+                                className="px-4 py-2 rounded-full bg-red-500 hover:bg-red-600 text-white font-bold text-xs uppercase shadow-md transition-all duration-200 transform hover:scale-105 flex items-center"
+                                title="Refuser et supprimer l'utilisateur en attente"
+                              >
+                                <FaTrash className="mr-1" /> Refuser
+                              </button>
+                            </>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -233,7 +294,7 @@ const AdminDashboard = () => {
           </div>
         </div>
 
-        {/* Boutons d'action avec style médical */}
+        {/* Boutons d'action avec style médical (inchangé) */}
         <div className="mt-12 pt-8 border-t border-gray-200 dark:border-gray-700 flex justify-center gap-6 flex-wrap">
           <Link
             to="/accueil"
@@ -249,16 +310,17 @@ const AdminDashboard = () => {
             <FaUserPlus className="mr-3 group-hover:scale-110 transition-transform" /> 
             Nouveau Administrateur
           </Link>
+          {/* Le bouton pour la page /action est conservé, mais moins nécessaire maintenant */}
           <Link
             to="/action"
             className="px-8 py-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold transition-all duration-300 shadow-lg transform hover:scale-105 flex items-center group"
           >
             <FaUserCheck className="mr-3 group-hover:scale-110 transition-transform" /> 
-            Valider utilisateur
+            (Ancienne) Validation
           </Link>
         </div>
 
-        {/* Pied de page médical */}
+        {/* Pied de page médical (inchangé) */}
         <div className="mt-10 text-center text-gray-500 dark:text-gray-400 text-sm">
           <div className="flex items-center justify-center">
             <FaHospital className="mr-2 text-teal-500" />
@@ -266,7 +328,7 @@ const AdminDashboard = () => {
           </div>
         </div>
 
-        {/* Style d'animation */}
+        {/* Style d'animation (inchangé) */}
         <style>{`
           .animate-fade-in-up {
             animation: fadeInUp 0.7s;
