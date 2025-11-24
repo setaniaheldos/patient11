@@ -11,7 +11,7 @@ app.use(express.json());
 
 // Connexion à PostgreSQL via Render (utilisez DATABASE_URL en env var)
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgresql://test_629u_user:2OQX2vFPev7RnYp6wqllpuJwtdW18dnr@dpg-d4i21q4hg0os738npv70-a.oregon-postgres.render.com/test_629u',
+  connectionString: process.env.DATABASE_URL || 'postgresql://test_kv1n_user:pkz6hfO34ignpmoA3nHvWWx6N3mbrWN9@dpg-d4i3190dl3ps73a39280-a.oregon-postgres.render.com/test_kv1n',
   ssl: { rejectUnauthorized: false } // Nécessaire pour Render
 });
 
