@@ -8,6 +8,7 @@ const actionButtonClasses = "flex items-center justify-center p-3 rounded-full s
 export default function Patients() {
   const [patients, setPatients] = useState([]);
   const [formData, setFormData] = useState({
+    id: '', // Ajout du champ id pour l'édition
     cinPatient: '',
     prenom: '',
     nom: '',
@@ -76,7 +77,7 @@ export default function Patients() {
   // --- Fetch Data ---
   const fetchPatients = () => {
     setLoading(true);
-    axios.get('https://mon-api.onrender.com/patients')
+    axios.get('https://mon-api-rmv3.onrender.com/patients')
       .then(res => setPatients(res.data))
       .catch(() => {
         handleError("Impossible de charger la liste des patients (Vérifiez votre serveur API).");
@@ -91,7 +92,7 @@ export default function Patients() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const url = `https://mon-api.onrender.com/patients${isEditing ? '/' + formData.cinPatient : ''}`;
+    const url = `https://mon-api-rmv3.onrender.com/patients${isEditing ? '/' + formData.id : ''}`;
     const method = isEditing ? 'put' : 'post';
     const ageNum = Number(formData.age);
 
@@ -119,31 +120,37 @@ export default function Patients() {
         }
     }
     
-    // Préparation des données: L'âge doit être un nombre, le prénom peut être vide
-    const dataToSend = { 
-        ...formData, 
-        age: ageNum, 
-        prenom: formData.prenom || '', // Assure qu'une chaîne vide est envoyée si le champ est vide
-        // On n'envoie que les champs qui sont pertinents
+    // --- Préparation des données (nettoyée : champs explicites, pas d'id pour POST) ---
+    const dataToSend = {
         cinPatient: formData.cinPatient,
+        prenom: formData.prenom || '',
         nom: formData.nom,
-        adresse: formData.adresse,
-        email: formData.email,
+        age: ageNum,
+        adresse: formData.adresse || '',
+        email: formData.email || '',
         sexe: formData.sexe,
-        telephone: formData.telephone,
+        telephone: formData.telephone || ''
     };
-    // --- Fin Validation Client-Side ---
+    if (isEditing) {
+        dataToSend.id = formData.id;
+    }
+    // --- Fin Préparation ---
 
     axios[method](url, dataToSend)
-      .then(() => {
+      .then((response) => {
+        // Pour POST, log l'ID généré (optionnel)
+        if (!isEditing) {
+          console.log('Nouveau patient créé avec ID:', response.data.id);
+        }
         fetchPatients();
-        setFormData({ cinPatient: '', prenom: '', nom: '', age: '', adresse: '', email: '', sexe: 'Homme', telephone: '' });
+        setFormData({ id: '', cinPatient: '', prenom: '', nom: '', age: '', adresse: '', email: '', sexe: 'Homme', telephone: '' });
         setIsEditing(false);
         setShowForm(false);
         handleSuccess(isEditing ? "Dossier patient mis à jour." : "Nouveau patient enregistré.");
       })
       .catch((err) => {
-        const errorMsg = err.response?.data?.message || `Erreur lors de l'opération. Vérifiez le CIN et les champs obligatoires.`;
+        console.error('Erreur API:', err); // Log pour debug
+        const errorMsg = err.response?.data?.error || err.response?.data?.message || `Erreur lors de l'opération. Vérifiez le CIN et les champs obligatoires.`;
         handleError(errorMsg);
       });
   };
@@ -157,7 +164,7 @@ export default function Patients() {
   };
 
   const handleAdd = () => {
-    setFormData({ cinPatient: '', prenom: '', nom: '', age: '', adresse: '', email: '', sexe: 'Homme', telephone: '' });
+    setFormData({ id: '', cinPatient: '', prenom: '', nom: '', age: '', adresse: '', email: '', sexe: 'Homme', telephone: '' });
     setIsEditing(false);
     setShowForm(true);
   };
@@ -166,17 +173,20 @@ export default function Patients() {
     setShowForm(false);
     setIsEditing(false);
     // age est réinitialisé à une chaîne vide
-    setFormData({ cinPatient: '', prenom: '', nom: '', age: '', adresse: '', email: '', sexe: 'Homme', telephone: '' }); 
+    setFormData({ id: '', cinPatient: '', prenom: '', nom: '', age: '', adresse: '', email: '', sexe: 'Homme', telephone: '' }); 
   };
 
-  const handleDelete = (cin) => {
+  const handleDelete = (id) => {
     if (window.confirm("CONFIRMATION : Voulez-vous vraiment supprimer définitivement ce dossier patient ?")) {
-      axios.delete(`https://mon-api.onrender.com/patients/${cin}`)
+      axios.delete(`https://mon-api-rmv3.onrender.com/patients/${id}`)
         .then(() => {
           fetchPatients();
           handleSuccess("Dossier patient supprimé.");
         })
-        .catch(() => handleError("Erreur lors de la suppression."));
+        .catch((err) => {
+          console.error('Erreur suppression:', err);
+          handleError("Erreur lors de la suppression.");
+        });
     }
   };
 
@@ -214,7 +224,8 @@ export default function Patients() {
   const paginatedPatients = filteredPatients.slice((page - 1) * perPage, page * perPage);
 
   // --- Export Functions ---
-  const getExportData = () => filteredPatients.map(({ cinPatient, nom, prenom, sexe, age, adresse, email, telephone }) => ({
+  const getExportData = () => filteredPatients.map(({ id, cinPatient, nom, prenom, sexe, age, adresse, email, telephone }) => ({
+    ID: id,
     CIN: cinPatient,
     Nom: nom,
     Prénom: prenom,
@@ -242,11 +253,12 @@ export default function Patients() {
         doc.setTextColor(6, 78, 59);
         doc.text(`Rapport Patient MedTech - ${date}`, 14, 15);
 
-        const tableColumn = ["CIN", "Nom", "Prénom", "Sexe", "Âge", "Adresse", "Email", "Téléphone"];
+        const tableColumn = ["ID", "CIN", "Nom", "Prénom", "Sexe", "Âge", "Adresse", "Email", "Téléphone"];
         const tableRows = [];
 
         filteredPatients.forEach(patient => {
             tableRows.push([
+                patient.id,
                 patient.cinPatient,
                 patient.nom,
                 patient.prenom,
@@ -502,9 +514,9 @@ export default function Patients() {
           <table className="min-w-full w-full text-sm">
             <thead>
               <tr className="bg-emerald-100 text-emerald-800 uppercase text-left font-bold border-b-2 border-emerald-300">
-                {['cinPatient', 'nom', 'prenom', 'sexe', 'age', 'adresse', 'email', 'telephone'].map(field => (
+                {['id', 'cinPatient', 'nom', 'prenom', 'sexe', 'age', 'adresse', 'email', 'telephone'].map(field => (
                   <th key={field} className="px-4 py-4 cursor-pointer hover:bg-emerald-200 transition-all" onClick={() => handleSort(field)}>
-                    {field === 'cinPatient' ? 'CIN' : (field.charAt(0).toUpperCase() + field.slice(1))} <SortIcon field={field} />
+                    {field === 'id' ? 'ID' : field === 'cinPatient' ? 'CIN' : (field.charAt(0).toUpperCase() + field.slice(1))} <SortIcon field={field} />
                   </th>
                 ))}
                 <th className="px-4 py-4 text-center">Actions</th>
@@ -513,13 +525,14 @@ export default function Patients() {
             <tbody className="text-gray-700">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="text-center py-8 text-cyan-600 font-semibold text-lg flex items-center justify-center gap-3">
+                  <td colSpan={10} className="text-center py-8 text-cyan-600 font-semibold text-lg flex items-center justify-center gap-3">
                     <Clock className="w-6 h-6 animate-spin" /> Chargement des dossiers médicaux...
                   </td>
                 </tr>
               ) : paginatedPatients.length > 0 ? (
                 paginatedPatients.map((p, index) => (
-                  <tr key={p.cinPatient} className={`border-t border-gray-100 transition-all duration-200 ${index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'} hover:bg-cyan-50/70`}>
+                  <tr key={p.id} className={`border-t border-gray-100 transition-all duration-200 ${index % 2 === 0 ? 'bg-white' : 'bg-emerald-50'} hover:bg-cyan-50/70`}>
+                    <td className="px-4 py-3 font-mono text-gray-800">{p.id}</td>
                     <td className="px-4 py-3 font-mono text-gray-800">{p.cinPatient}</td>
                     <td className="px-4 py-3 font-extrabold text-gray-900">{p.nom}</td>
                     <td className="px-4 py-3">{p.prenom}</td>
@@ -532,7 +545,7 @@ export default function Patients() {
                       <button onClick={() => handleEdit(p)} className="flex items-center bg-amber-500 text-white px-3 py-1.5 rounded-xl hover:bg-amber-600 transition-all text-xs shadow-md">
                         <Edit2 className="w-4 h-4 mr-1" /> Modifier
                       </button>
-                      <button onClick={() => handleDelete(p.cinPatient)} className="flex items-center bg-red-600 text-white px-3 py-1.5 rounded-xl hover:bg-red-700 transition-all text-xs shadow-md">
+                      <button onClick={() => handleDelete(p.id)} className="flex items-center bg-red-600 text-white px-3 py-1.5 rounded-xl hover:bg-red-700 transition-all text-xs shadow-md">
                         <Trash2 className="w-4 h-4 mr-1" /> Supprimer
                       </button>
                     </td>
@@ -540,7 +553,7 @@ export default function Patients() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={9} className="text-center py-8 text-gray-500 font-medium text-lg">
+                  <td colSpan={10} className="text-center py-8 text-gray-500 font-medium text-lg">
                     <X className="w-6 h-6 inline-block mr-2 text-red-500" /> Aucun patient ne correspond aux critères de recherche.
                   </td>
                 </tr>
@@ -571,12 +584,16 @@ export default function Patients() {
           <div className="text-center text-cyan-600 font-semibold py-5">Chargement des dossiers...</div>
         ) : paginatedPatients.length > 0 ? (
           paginatedPatients.map((p) => (
-            <div key={p.cinPatient} className="bg-white p-5 rounded-xl shadow-lg border-l-4 border-emerald-500 hover:shadow-xl transition-all duration-200">
+            <div key={p.id} className="bg-white p-5 rounded-xl shadow-lg border-l-4 border-emerald-500 hover:shadow-xl transition-all duration-200">
               <div className="flex items-center justify-between mb-3 pb-2 border-b border-gray-100">
                 <span className="font-extrabold text-xl text-gray-800">{p.nom} {p.prenom}</span>
                 <span className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold border border-emerald-300">{p.sexe}, {p.age} ans</span>
               </div>
               <div className="text-gray-600 space-y-2 text-sm">
+                <p className='flex items-center gap-2'>
+                    <User className='w-4 h-4 text-cyan-500' />
+                    <strong>ID:</strong> <span className="font-medium text-gray-800">{p.id}</span>
+                </p>
                 <p className='flex items-center gap-2'>
                     <User className='w-4 h-4 text-cyan-500' />
                     <strong>CIN:</strong> <span className="font-medium text-gray-800">{p.cinPatient}</span>
@@ -598,7 +615,7 @@ export default function Patients() {
                 <button onClick={() => handleEdit(p)} className="flex items-center bg-amber-500 text-white px-4 py-2 rounded-xl hover:bg-amber-600 transition-all text-sm shadow-md">
                   <Edit2 className="w-4 h-4" />
                 </button>
-                <button onClick={() => handleDelete(p.cinPatient)} className="flex items-center bg-red-600 text-white px-4 py-2 rounded-xl hover:bg-red-700 transition-all text-sm shadow-md">
+                <button onClick={() => handleDelete(p.id)} className="flex items-center bg-red-600 text-white px-4 py-2 rounded-xl hover:bg-red-700 transition-all text-sm shadow-md">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>

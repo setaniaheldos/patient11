@@ -11,7 +11,7 @@ app.use(express.json());
 
 // Connexion à PostgreSQL via Render (utilisez DATABASE_URL en env var)
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgresql://test_g2x5_user:kG0VrxS99pMby7kJVAOqTyWVhtbIa2ep@dpg-d4hus3odl3ps73a0ugd0-a.oregon-postgres.render.com/test_g2x5',
+  connectionString: process.env.DATABASE_URL || 'postgresql://test_629u_user:2OQX2vFPev7RnYp6wqllpuJwtdW18dnr@dpg-d4i21q4hg0os738npv70-a.oregon-postgres.render.com/test_629u',
   ssl: { rejectUnauthorized: false } // Nécessaire pour Render
 });
 
@@ -26,10 +26,11 @@ pool.connect((err) => {
 // 🔧 Création des tables (exécutée au démarrage)
 async function createTables() {
   try {
-    // Table patients
+    // Table patients (corrigé : id SERIAL PRIMARY KEY auto-incrémenté, cinPatient UNIQUE)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS patients (
-        cinPatient TEXT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
+        cinPatient TEXT UNIQUE NOT NULL,
         prenom TEXT NOT NULL,
         nom TEXT NOT NULL,
         age INTEGER NOT NULL,
@@ -52,16 +53,16 @@ async function createTables() {
       );
     `);
 
-    // Table rendezvous
+    // Table rendezvous (ajusté : référence à patients.id via un nouveau champ patient_id)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS rendezvous (
         idRdv SERIAL PRIMARY KEY,
-        cinPatient TEXT NOT NULL,
+        patient_id INTEGER NOT NULL,
         cinPraticien TEXT NOT NULL,
         dateHeure TIMESTAMP NOT NULL,
         statut TEXT DEFAULT 'en_attente' CHECK (statut IN ('en_attente', 'confirme', 'annule')),
         idRdvParent INTEGER,
-        FOREIGN KEY (cinPatient) REFERENCES patients(cinPatient) ON DELETE CASCADE,
+        FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE,
         FOREIGN KEY (cinPraticien) REFERENCES praticiens(cinPraticien) ON DELETE CASCADE,
         FOREIGN KEY (idRdvParent) REFERENCES rendezvous(idRdv)
       );
@@ -120,8 +121,9 @@ async function createTables() {
       );
     `);
 
+    // Table des examens (renommé en pluriel pour cohérence)
     await pool.query(`
-      CREATE TABLE IF NOT EXISTS examen (
+      CREATE TABLE IF NOT EXISTS examens (
         idExamen SERIAL PRIMARY KEY,
         idConsult INTEGER NOT NULL,
         typeExamen TEXT NOT NULL,
@@ -145,7 +147,7 @@ async function query(sql, params = []) {
   return result;
 }
 
-// Routes CRUD pour patients (version avec recherche intégrée)
+// Routes CRUD pour patients (version avec recherche intégrée, ajusté pour id auto-incrémenté)
 app.get('/patients', async (req, res) => {
   try {
     const { nom = '' } = req.query;
@@ -168,7 +170,8 @@ app.post('/patients', async (req, res) => {
   try {
     const { cinPatient, prenom, nom, age, adresse, email, sexe, telephone } = req.body;
     const result = await query(
-      `INSERT INTO patients VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      `INSERT INTO patients (cinPatient, prenom, nom, age, adresse, email, sexe, telephone) 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
       [cinPatient, prenom, nom, age, adresse, email, sexe, telephone]
     );
     res.status(201).json({ id: result.rows[0].id });
@@ -177,13 +180,13 @@ app.post('/patients', async (req, res) => {
   }
 });
 
-app.put('/patients/:cinPatient', async (req, res) => {
+app.put('/patients/:id', async (req, res) => {
   try {
-    const { prenom, nom, age, adresse, email, sexe, telephone } = req.body;
-    const { cinPatient } = req.params;
+    const { cinPatient, prenom, nom, age, adresse, email, sexe, telephone } = req.body;
+    const { id } = req.params;
     const result = await query(
-      `UPDATE patients SET prenom=$1, nom=$2, age=$3, adresse=$4, email=$5, sexe=$6, telephone=$7 WHERE cinPatient=$8 RETURNING *`,
-      [prenom, nom, age, adresse, email, sexe, telephone, cinPatient]
+      `UPDATE patients SET cinPatient=$1, prenom=$2, nom=$3, age=$4, adresse=$5, email=$6, sexe=$7, telephone=$8 WHERE id=$9 RETURNING *`,
+      [cinPatient, prenom, nom, age, adresse, email, sexe, telephone, id]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: "Patient non trouvé" });
     res.json({ modified: result.rowCount });
@@ -192,9 +195,9 @@ app.put('/patients/:cinPatient', async (req, res) => {
   }
 });
 
-app.delete('/patients/:cinPatient', async (req, res) => {
+app.delete('/patients/:id', async (req, res) => {
   try {
-    const result = await query(`DELETE FROM patients WHERE cinPatient=$1`, [req.params.cinPatient]);
+    const result = await query(`DELETE FROM patients WHERE id=$1`, [req.params.id]);
     res.json({ deleted: result.rowCount });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -283,10 +286,14 @@ app.delete('/praticiens/:cinPraticien', async (req, res) => {
   }
 });
 
-// Routes pour rendezvous
+// Routes pour rendezvous (ajusté pour patient_id)
 app.get('/rendezvous', async (req, res) => {
   try {
-    const result = await query(`SELECT * FROM rendezvous`);
+    const result = await query(`
+      SELECT r.*, p.cinPatient, p.nom as patient_nom, p.prenom as patient_prenom 
+      FROM rendezvous r 
+      LEFT JOIN patients p ON r.patient_id = p.id
+    `);
     res.json(result.rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -295,11 +302,11 @@ app.get('/rendezvous', async (req, res) => {
 
 app.post('/rendezvous', async (req, res) => {
   try {
-    const { cinPatient, cinPraticien, dateHeure, statut = 'en_attente', idRdvParent = null } = req.body;
+    const { patient_id, cinPraticien, dateHeure, statut = 'en_attente', idRdvParent = null } = req.body;
     const result = await query(
-      `INSERT INTO rendezvous (cinPatient, cinPraticien, dateHeure, statut, idRdvParent)
+      `INSERT INTO rendezvous (patient_id, cinPraticien, dateHeure, statut, idRdvParent)
        VALUES ($1, $2, $3, $4, $5) RETURNING idRdv`,
-      [cinPatient, cinPraticien, dateHeure, statut, idRdvParent]
+      [patient_id, cinPraticien, dateHeure, statut, idRdvParent]
     );
     res.json({ id: result.rows[0].idRdv });
   } catch (err) {
@@ -309,10 +316,10 @@ app.post('/rendezvous', async (req, res) => {
 
 app.put('/rendezvous/:idRdv', async (req, res) => {
   try {
-    const { cinPatient, cinPraticien, dateHeure, statut, idRdvParent } = req.body;
+    const { patient_id, cinPraticien, dateHeure, statut, idRdvParent } = req.body;
     const result = await query(
-      `UPDATE rendezvous SET cinPatient=$1, cinPraticien=$2, dateHeure=$3, statut=$4, idRdvParent=$5 WHERE idRdv=$6 RETURNING *`,
-      [cinPatient, cinPraticien, dateHeure, statut, idRdvParent, req.params.idRdv]
+      `UPDATE rendezvous SET patient_id=$1, cinPraticien=$2, dateHeure=$3, statut=$4, idRdvParent=$5 WHERE idRdv=$6 RETURNING *`,
+      [patient_id, cinPraticien, dateHeure, statut, idRdvParent, req.params.idRdv]
     );
     if (result.rowCount === 0) return res.status(404).json({ error: "Rendez-vous non trouvé" });
     res.json({ message: 'Rendez-vous mis à jour' });
@@ -330,18 +337,19 @@ app.delete('/rendezvous/:idRdv', async (req, res) => {
   }
 });
 
-// Route POST : Connexion utilisateur
+// Route POST : Connexion utilisateur (corrigé : isApproved)
 app.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
     const result = await query('SELECT * FROM users WHERE email = $1', [email]);
     const user = result.rows[0];
     if (!user) return res.status(401).json({ error: 'Utilisateur non trouvé' });
-    if (!user.isapproved) return res.status(403).json({ error: 'Compte en attente de validation' });
+    if (!user.isApproved) return res.status(403).json({ error: 'Compte en attente de validation' });
 
     const match = await bcrypt.compare(password, user.password);
     if (match) {
-      res.json({ message: 'Connexion réussie', user });
+      const { password: _, ...safeUser } = user;
+      res.json({ message: 'Connexion réussie', user: safeUser });
     } else {
       res.status(401).json({ error: 'Mot de passe incorrect' });
     }
@@ -359,7 +367,11 @@ app.post('/register', async (req, res) => {
     const result = await query('INSERT INTO users (email, password) VALUES ($1, $2) RETURNING *', [email, hashed]);
     res.json({ message: 'Compte créé. En attente de validation par un administrateur.' });
   } catch (err) {
-    res.status(400).json({ error: 'Utilisateur déjà existant' });
+    if (err.code === '23505') {
+      res.status(400).json({ error: 'Utilisateur déjà existant' });
+    } else {
+      res.status(500).json({ error: err.message });
+    }
   }
 });
 
@@ -382,7 +394,11 @@ app.post('/admins', async (req, res) => {
     const result = await query('INSERT INTO admins (email, password) VALUES ($1, $2) RETURNING id, email', [email, hashed]);
     res.status(201).json(result.rows[0]);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (err.code === '23505') {
+      res.status(400).json({ error: "Cet email existe déjà." });
+    } else {
+      res.status(500).json({ error: err.message });
+    }
   }
 });
 
@@ -467,7 +483,7 @@ app.post('/consultations', async (req, res) => {
        VALUES ($1, $2, $3, $4) RETURNING idConsult`,
       [idRdv, dateConsult || new Date().toISOString(), compteRendu || '', prix || null]
     );
-    res.status(201).json({ id: result.rows[0].idconsult });
+    res.status(201).json({ id: result.rows[0].idConsult });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -492,7 +508,7 @@ app.put('/consultations/:idConsult', async (req, res) => {
 
 app.delete('/consultations/:idConsult', async (req, res) => {
   try {
-    const result = await query(`DELETE FROM consultations WHERE idConsult = $1`, [req.params.idconsult]);
+    const result = await query(`DELETE FROM consultations WHERE idConsult = $1`, [req.params.idConsult]);
     res.json({ deleted: result.rowCount });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -507,7 +523,7 @@ app.get('/consultations/search', async (req, res) => {
     let sql = `
       SELECT c.*, c.prix FROM consultations c
       LEFT JOIN rendezvous r ON c.idRdv = r.idRdv
-      LEFT JOIN patients p ON r.cinPatient = p.cinPatient
+      LEFT JOIN patients p ON r.patient_id = p.id
       LEFT JOIN praticiens pr ON r.cinPraticien = pr.cinPraticien
       WHERE 1=1
     `;
@@ -559,7 +575,7 @@ app.post('/prescriptions', async (req, res) => {
       `INSERT INTO prescriptions (idConsult, typePrescrire, posologie, datePrescrire) VALUES ($1, $2, $3, $4) RETURNING idPrescrire`,
       [idConsult, typePrescrire, posologie, datePrescrire]
     );
-    res.status(201).json({ id: result.rows[0].idprescrire });
+    res.status(201).json({ id: result.rows[0].idPrescrire });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -581,17 +597,17 @@ app.put('/prescriptions/:idPrescrire', async (req, res) => {
 
 app.delete('/prescriptions/:idPrescrire', async (req, res) => {
   try {
-    const result = await query(`DELETE FROM prescriptions WHERE idPrescrire=$1`, [req.params.idprescrire]);
+    const result = await query(`DELETE FROM prescriptions WHERE idPrescrire=$1`, [req.params.idPrescrire]);
     res.json({ deleted: result.rowCount });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Routes pour examens
+// Routes pour examens (cohérent avec table 'examens')
 app.get('/examens', async (req, res) => {
   try {
-    const result = await query('SELECT * FROM examen');
+    const result = await query('SELECT * FROM examens');
     res.json(result.rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -602,10 +618,10 @@ app.post('/examens', async (req, res) => {
   try {
     const { idConsult, typeExamen, dateExamen, resultat } = req.body;
     const result = await query(
-      `INSERT INTO examen (idConsult, typeExamen, dateExamen, resultat) VALUES ($1, $2, $3, $4) RETURNING idExamen`,
+      `INSERT INTO examens (idConsult, typeExamen, dateExamen, resultat) VALUES ($1, $2, $3, $4) RETURNING idExamen`,
       [idConsult, typeExamen, dateExamen, resultat]
     );
-    res.status(201).json({ id: result.rows[0].idexamen });
+    res.status(201).json({ id: result.rows[0].idExamen });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -616,7 +632,7 @@ app.put('/examens/:idExamen', async (req, res) => {
     const { idConsult, typeExamen, dateExamen, resultat } = req.body;
     const { idExamen } = req.params;
     const result = await query(
-      `UPDATE examen SET idConsult=$1, typeExamen=$2, dateExamen=$3, resultat=$4 WHERE idExamen=$5 RETURNING *`,
+      `UPDATE examens SET idConsult=$1, typeExamen=$2, dateExamen=$3, resultat=$4 WHERE idExamen=$5 RETURNING *`,
       [idConsult, typeExamen, dateExamen, resultat, idExamen]
     );
     res.json({ modified: result.rowCount });
@@ -627,7 +643,7 @@ app.put('/examens/:idExamen', async (req, res) => {
 
 app.delete('/examens/:idExamen', async (req, res) => {
   try {
-    const result = await query(`DELETE FROM examen WHERE idExamen=$1`, [req.params.idexamen]);
+    const result = await query(`DELETE FROM examens WHERE idExamen=$1`, [req.params.idExamen]);
     res.json({ deleted: result.rowCount });
   } catch (err) {
     res.status(500).json({ error: err.message });

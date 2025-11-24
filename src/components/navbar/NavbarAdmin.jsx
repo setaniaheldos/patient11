@@ -12,7 +12,7 @@ export default function NavbarAdmin() {
     // { to: '/admindas', label: 'Tableau de bord', icon: <Home size={20} className="mr-2" /> },
     { to: '/admin-auth', label: 'Gest. Admins', icon: <Shield size={20} className="mr-2" /> },
     { to: '/utilisateur-login', label: 'Connexion utilisateurs ', icon: <Users size={20} className="mr-2" /> },
-    { to: '/utilisateur', label: 'Inscription utilisateurs', icon: <UserPlus size={20} className="mr-2" /> },
+    { to: '/authen', label: 'Inscription utilisateurs', icon: <UserPlus size={20} className="mr-2" /> },
   ];
 
   // Remplacement des couleurs d'accentuation (blue -> emerald)
@@ -44,8 +44,7 @@ export default function NavbarAdmin() {
             </button>
             <span 
                 // Couleur du titre : Émeraude
-                className="text-2xl font-extrabold text-emerald-700 dark:text-cyan-300 tracking-tight flex items-center gap-2 cursor-pointer"
-                onClick={() => navigate('/admindas')} // Rendre le titre cliquable vers le tableau de bord
+                className="text-2xl font-extrabold text-emerald-700 dark:text-cyan-300 tracking-tight flex items-center gap-2"
             >
               <Shield size={28} className="animate-bounce" />
               Espace Administration
@@ -60,13 +59,13 @@ export default function NavbarAdmin() {
                 <span>{item.label}</span>
               </Link>
             ))}
-            <button
+            {/* <button
               onClick={handleLogout}
               // Bouton Déconnexion : Couleur d'alerte Rouge
               className="flex items-center px-4 py-2 rounded-lg bg-red-600 text-white font-bold hover:bg-red-700 transition-all ml-4 shadow-md shadow-red-500/30 animate-fade-in-up"
             >
               <LogOut size={18} className="mr-2" /> Déconnexion
-            </button>
+            </button> */}
           </div>
         </div>
       </nav>
@@ -112,12 +111,12 @@ export default function NavbarAdmin() {
                 <span>{item.label}</span>
               </Link>
             ))}
-            <button
+            {/* <button
               onClick={handleLogout}
               className="flex items-center px-4 py-2 rounded-lg bg-red-600 text-white font-bold hover:bg-red-700 transition-all mt-6 shadow-md shadow-red-500/30 animate-fade-in-up"
             >
               <LogOut size={18} className="mr-2" /> Déconnexion
-            </button>
+            </button> */}
           </nav>
         </aside>
       </div>

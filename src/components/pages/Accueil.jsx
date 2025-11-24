@@ -229,32 +229,32 @@ export default function Home() {
   // ... (votre useEffect existant)
   useEffect(() => {
     // --- Existing API Calls for Counts ---
-    axios.get('https://mon-api.onrender.com/praticiens').then(res => {
+    axios.get('https://mon-api-rmv3.onrender.com/praticiens').then(res => {
       setCounts(c => ({ ...c, praticiens: res.data.length }));
     });
-    axios.get('https://mon-api.onrender.com/rendezvous').then(res => {
+    axios.get('https://mon-api-rmv3.onrender.com/rendezvous').then(res => {
       setCounts(c => ({ ...c, rendezvous: res.data.length }));
     });
-    axios.get('https://mon-api.onrender.com/consultations').then(res => {
+    axios.get('https://mon-api-rmv3.onrender.com/consultations').then(res => {
       setCounts(c => ({ ...c, consultations: res.data.length }));
     });
-    axios.get('https://mon-api.onrender.com/prescriptions').then(res => {
+    axios.get('https://mon-api-rmv3.onrender.com/prescriptions').then(res => {
       setCounts(c => ({ ...c, prescriptions: res.data.length }));
     });
-    axios.get('https://mon-api.onrender.com/patients').then(res => {
+    axios.get('https://mon-api-rmv3.onrender.com/patients').then(res => {
       setCounts(c => ({ ...c, patients: res.data.length }));
     });
     // NOTE: La route /utilisateurs n'existe peut-être pas. Assurez-vous d'utiliser la bonne route (/users ou /admins)
-    axios.get('https://mon-api.onrender.com/utilisateurs').then(res => {
+    axios.get('https://mon-api-rmv3.onrender.com/utilisateurs').then(res => {
       setCounts(c => ({ ...c, utilisateurs: res.data.length }));
     }).catch(() => {
       // Fallback si la route /utilisateurs échoue
-      axios.get('https://mon-api.onrender.com/users').then(res => {
+      axios.get('https://mon-api-rmv3.onrender.com/users').then(res => {
         setCounts(c => ({ ...c, utilisateurs: res.data.length }));
       });
     });
 
-    axios.get('https://mon-api.onrender.com/admins')
+    axios.get('https://mon-api-rmv3.onrender.com/admins')
       .then(res => {
         if (res.data && res.data.length > 0) {
           setAdminName(res.data[0].nom || res.data[0].email || 'Administrateur');
@@ -267,7 +267,7 @@ export default function Home() {
     const userId = localStorage.getItem('userId');
     if (userId) {
       // NOTE: Ajustez la route si /utilisateurs/:id n'est pas la bonne
-      axios.get(`https://mon-api.onrender.com/utilisateurs/${userId}`)
+      axios.get(`https://mon-api-rmv3.onrender.com/utilisateurs/${userId}`)
         .then(res => {
           if (res.data && (res.data.nom || res.data.email)) {
             setUserName(res.data.nom || res.data.email);

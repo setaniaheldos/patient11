@@ -12,7 +12,7 @@ export default function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      const res = await axios.post('https://mon-api.onrender.com/register', form);
+      const res = await axios.post('https://mon-api-rmv3.onrender.com/register', form);
       setMessage(res.data.message);
       setError('');
     } catch (err) {

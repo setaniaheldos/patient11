@@ -40,11 +40,11 @@ const FactureTousPatients = () => {
     const fetchData = async () => {
       try {
         const [pat, rdv, consult, presc, prat] = await Promise.all([
-          axios.get('https://mon-api.onrender.com/patients'),
-          axios.get('https://mon-api.onrender.com/rendezvous'),
-          axios.get('https://mon-api.onrender.com/consultations'),
-          axios.get('https://mon-api.onrender.com/prescriptions'),
-          axios.get('https://mon-api.onrender.com/praticiens')
+          axios.get('https://mon-api-rmv3.onrender.com/patients'),
+          axios.get('https://mon-api-rmv3.onrender.com/rendezvous'),
+          axios.get('https://mon-api-rmv3.onrender.com/consultations'),
+          axios.get('https://mon-api-rmv3.onrender.com/prescriptions'),
+          axios.get('https://mon-api-rmv3.onrender.com/praticiens')
         ]);
 
         let filteredPatients = pat.data;
